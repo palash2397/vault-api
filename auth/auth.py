@@ -5,9 +5,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from datetime import datetime, timedelta, timezone
 import jwt
 from pwdlib import PasswordHash
+from config.config import settings
 
-SECRET_KEY = "super-secret-dev-key-change-in-prod"
-ALGORITHM = "HS256"
+
+
+
+SECRET_KEY = settings.secret_key
+ALGORITHM = settings.algorithm
 
 security = HTTPBearer()
 
@@ -26,7 +30,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 def create_access_token(user_id: int, role: str) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=60)
     payload = {
-        "sub": str(user_id), 
+        "sub": str(user_id),
         "role": role,
         "exp": expire,
     }
@@ -36,9 +40,6 @@ def create_access_token(user_id: int, role: str) -> str:
 def decode_access_token(token: str) -> dict:
 
     return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-
-
-
 
 
 def get_current_user(

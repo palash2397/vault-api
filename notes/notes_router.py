@@ -16,21 +16,25 @@ class NoteCreate(BaseModel):
 async def create_note(
     body: NoteCreate,
     service: NotesService = Depends(get_notes_service),
-     user: dict = Depends(get_current_user),
+    user: dict = Depends(get_current_user),
 ):
-    return service.create(body.title, body.content)
+    return await service.create(body.title, body.content)
 
 
 @router.get("/")
 async def get_notes(service: NotesService = Depends(get_notes_service)):
-    return service.get_all()
+    return  await service.get_all()
 
 
 @router.get("/{note_id}")
 async def get_one(note_id: int, service: NotesService = Depends(get_notes_service)):
-    return service.get_one(note_id)
+    return await service.get_one(note_id)
 
 
 @router.delete("/{note_id}")
-async def delete_one(note_id: int,  admin: dict = Depends(require_admin), service: NotesService = Depends(get_notes_service)):
-    return service.delete(note_id)
+async def delete_one(
+    note_id: int,
+    admin: dict = Depends(require_admin),
+    service: NotesService = Depends(get_notes_service),
+):
+    return await service.delete(note_id)
