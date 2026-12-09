@@ -4,12 +4,10 @@ from pydantic import BaseModel, Field
 class SummarizeRequest(BaseModel):
     text: str = Field(min_length=10)
 
-
 class NoteSummary(BaseModel):
     summary: str
     tags: list[str]
     is_urgent: bool
-
 
 class AskNotesResponse(BaseModel):
     answer: str
@@ -17,7 +15,6 @@ class AskNotesResponse(BaseModel):
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=3)
-
 
 class NoteMatch(BaseModel):
     note_id: int
