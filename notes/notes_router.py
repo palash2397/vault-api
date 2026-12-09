@@ -18,7 +18,7 @@ async def create_note(
     service: NotesService = Depends(get_notes_service),
     user: dict = Depends(get_current_user),
 ):
-    return await service.create(body.title, body.content)
+    return await service.create(body.title, body.content, user["user_id"])
 
 
 @router.get("/")

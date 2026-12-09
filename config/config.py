@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     database_url: str
     secret_key: str
     algorithm: str
+    openai_api_key: str = ""
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
