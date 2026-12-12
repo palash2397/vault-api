@@ -20,3 +20,7 @@ class NoteMatch(BaseModel):
     note_id: int
     title: str
     score: float
+
+class AgentResponse(BaseModel):
+    reply: str
+    actions_taken: list[str] = []

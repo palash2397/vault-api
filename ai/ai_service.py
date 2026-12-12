@@ -4,9 +4,11 @@ from openai import AsyncOpenAI
 from ai.ai_schema import NoteSummary
 from config.config import settings
 from notes.notes_model import Note
-from ai.ai_schema import AskNotesResponse
+from ai.ai_schema import AskNotesResponse, AgentResponse
 import math
 from ai.ai_schema import NoteMatch
+import json
+
 
 class AIService:
     def __init__(self):
@@ -88,6 +90,7 @@ class AIService:
         return dot / (mag_a * mag_b)
 
     async def search_notes(self, query: str, notes: list[Note], top_k: int = 2) -> list[NoteMatch]:
+        
         if not notes:
             return []
 
@@ -104,5 +107,129 @@ class AIService:
         # 3. Sort highest score first and return top_k
         scored.sort(key=lambda item: item.score, reverse=True)
         return scored[:top_k]
+        
+    async def run_agent(self, message: str, user_id: int, notes_service) -> AgentResponse:
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "create_note",
+                    "description": "Save a new note in the user's database.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string", "description": "Short note title (3-100 chars)"},
+                            "content": {"type": "string", "description": "Full note content"},
+                        },
+                        "required": ["title", "content"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "search_notes",
+                    "description": "Search the user's saved notes by meaning and return matching note IDs, titles, and content.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string", "description": "What to search for"},
+                        },
+                        "required": ["query"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "delete_note",
+                    "description": "Delete one of the user's notes by its ID.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "note_id": {"type": "integer", "description": "The ID of the note to delete"},
+                        },
+                        "required": ["note_id"],
+                    },
+                },
+            },
+        ]
+
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a helpful notes assistant. You can create, search, and delete the user's notes. "
+                    "Always search first before deleting if you don't know the note_id."
+                ),
+            },
+            {"role": "user", "content": message},
+        ]
+
+        actions_taken = []
+
+        # Max 5 rounds (safety limit so it can never loop forever)
+        for _ in range(5):
+            res = await self.client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=messages,
+                tools=tools,
+            )
+            ai_msg = res.choices[0].message
+
+            # No tool requested -> AI is done, return its final reply!
+            if not ai_msg.tool_calls:
+                return AgentResponse(
+                    reply=ai_msg.content or "",
+                    actions_taken=actions_taken,
+                )
+
+            messages.append(ai_msg)
+
+            # Execute every tool the AI asked for in this round
+            for tool_call in ai_msg.tool_calls:
+                name = tool_call.function.name
+                args = json.loads(tool_call.function.arguments)
+                actions_taken.append(name)
+
+                if name == "create_note":
+                    note = await notes_service.create(args["title"], args["content"], user_id)
+                    tool_result = f"Saved note id={note.id}, title='{note.title}'"
+
+                elif name == "search_notes":
+                    user_notes = await notes_service.get_all_for_user(user_id)
+                    matches = await self.search_notes(args["query"], user_notes, top_k=3)
+                    matched_ids = {m.note_id for m in matches}
+                    details = [
+                        f"id={n.id}, title='{n.title}', content='{n.content}'"
+                        for n in user_notes
+                        if n.id in matched_ids
+                    ]
+                    tool_result = "\n".join(details) if details else "No matching notes found."
+
+                elif name == "delete_note":
+                    note = await notes_service.get_one(args["note_id"])
+                    # Security check: never let a user delete someone else's note!
+                    if note.user_id != user_id:
+                        tool_result = "Permission denied: that note belongs to another user."
+                    else:
+                        await notes_service.delete(note.id)
+                        tool_result = f"Deleted note id={note.id}, title='{note.title}'"
+
+                else:
+                    tool_result = f"Unknown tool: {name}"
+
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": tool_result,
+                })
+
+        return AgentResponse(
+            reply="Stopped after reaching the maximum number of steps.",
+            actions_taken=actions_taken,
+        )
 def get_ai_service() -> AIService:
     return AIService()
+
+

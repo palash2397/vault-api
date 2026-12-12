@@ -1,7 +1,7 @@
 # ai/ai_router.py
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from ai.ai_schema import NoteSummary, SummarizeRequest, AskRequest, AskNotesResponse
+from ai.ai_schema import NoteSummary, SummarizeRequest, AskRequest, AskNotesResponse, AgentResponse
 from ai.ai_service import AIService, get_ai_service
 from auth.auth import get_current_user
 
@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from db.database import get_db
 from notes.notes_model import Note
-
+from notes.notes_service import NotesService, get_notes_service
 
 router = APIRouter(prefix="/ai", tags=["AI"])
 
@@ -57,3 +57,13 @@ async def search_notes(
     result = await db.execute(select(Note).where(Note.user_id == user["user_id"]))
     user_notes = list(result.scalars().all())
     return await service.search_notes(body.question, user_notes)
+
+
+@router.post("/agent", response_model=AgentResponse)
+async def run_agent(
+    body: AskRequest,
+    ai_service: AIService = Depends(get_ai_service),
+    notes_service: NotesService = Depends(get_notes_service),
+    user: dict = Depends(get_current_user),
+):
+    return await ai_service.run_agent(body.question, user["user_id"], notes_service)

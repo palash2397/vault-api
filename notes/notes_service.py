@@ -6,9 +6,6 @@ from notes.notes_model import Note
 from ai.ai_service import AIService
 
   
-
-
-
 class NotesService:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -38,10 +35,15 @@ class NotesService:
         return note
 
     async def delete(self, note_id: int):
+
         note = await self.get_one(note_id)
         await self.db.delete(note)
         await self.db.commit()
         return {"detail": "Note deleted successfully"}
+
+    async def get_all_for_user(self, user_id: int):
+        result = await self.db.execute(select(Note).where(Note.user_id == user_id))
+        return list(result.scalars().all())
 
 # One shared instance (like a NestJS singleton provider)
 def get_notes_service(db: AsyncSession = Depends(get_db)) -> NotesService:
